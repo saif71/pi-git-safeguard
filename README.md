@@ -23,20 +23,56 @@ never blocked.
 ## Behavior
 
 - **Interactive (TUI/RPC):** when the agent calls `bash` with a blocked command,
-  a dialog asks you to **Allow once** or **Block**. If the dialog times out
+  a dialog asks you to **Allow once**, **Allow for this session**,
+  **Always allow in this folder**, or **Block**. If the dialog times out
   after 30s, the command is blocked (fail-safe).
-- **Non-interactive (`pi -p`):** matched commands are **hard-blocked** — no
-  override, no prompt.
+- **Non-interactive (`pi -p`):** matched commands are **hard-blocked** — unless a
+  persisted folder approval covers the operation (see below).
 - **Allow-once:** approving a command permits that exact command for a brief
   follow-up window (some git operations retry), then the guard re-arms.
 
+## Approvals
+
+The dialog offers four choices, from narrowest to widest scope:
+
+| Choice                       | Scope                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| **Allow once**               | This exact command, for a 2-minute follow-up window, then the guard re-arms |
+| **Allow for this session**   | This operation category (e.g. all `git push` variants) for the rest of the running pi session — in-memory, gone when pi exits |
+| **Always allow in this folder** | This operation category permanently in the folder the session runs in — persisted, applies to future sessions including `pi -p` runs |
+| **Block**                    | Deny the command                                                          |
+
+Folder approvals are stored in
+`~/.pi/agent/git-safeguard-allowlist.json` (override the location with
+`PI_GIT_SAFEGUARD_ALLOWLIST_FILE`), keyed by absolute folder path:
+
+```json
+{
+  "/Volumes/dev/my-project": ["git push", "git commit"]
+}
+```
+
+### Reviewing and revoking approvals
+
+```
+/git-safeguard              # list session + folder approvals
+/git-safeguard revoke session     # clear all session approvals
+/git-safeguard revoke folder      # remove this folder's persisted approvals
+/git-safeguard revoke git push    # revoke a label from both scopes
+```
+
+Or edit/delete the allowlist file directly. The file is plain user-owned
+config — anyone (or anything) with write access to it can grant themselves
+permissions, so don't let agents write to it.
+
 ## Configuration
 
-| Env var                 | Effect                                       |
-| ----------------------- | -------------------------------------------- |
-| _(unset)_               | Guard active — block mode (default)          |
-| `PI_GIT_SAFEGUARD=warn` | Only notify instead of blocking (audit mode) |
-| `PI_GIT_SAFEGUARD=off`  | Disable the guard entirely                   |
+| Env var                            | Effect                                       |
+| ---------------------------------- | -------------------------------------------- |
+| _(unset)_                          | Guard active — block mode (default)          |
+| `PI_GIT_SAFEGUARD=warn`            | Only notify instead of blocking (audit mode) |
+| `PI_GIT_SAFEGUARD=off`             | Disable the guard entirely                   |
+| `PI_GIT_SAFEGUARD_ALLOWLIST_FILE`  | Override the folder-approval allowlist path  |
 
 Example:
 
@@ -70,10 +106,14 @@ PI_GIT_SAFEGUARD=off      # per-run disable
 ## How it works
 
 Subscribes to the `tool_call` event and inspects `bash` tool calls. If the
-command matches a blocked pattern and the mode is `block`:
+command matches a blocked pattern and no session/folder approval covers it,
+and the mode is `block`:
 
 - with UI → `ctx.ui.select()` approval dialog (30s timeout → block)
-- without UI → returns `{ block: true, reason }`
+- without UI → returns `{ block: true, reason }` (unless a persisted folder
+  approval covers the command)
+
+Also registers the `/git-safeguard` command for listing and revoking approvals.
 
 **Note on matching:** patterns run against the raw command string, so a write
 command mentioned inside a string (e.g. `echo "git commit"`) is also gated.
