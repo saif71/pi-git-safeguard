@@ -215,6 +215,59 @@ test("dialog offers allow-once, session, folder, and block options", async () =>
   );
 });
 
+test("PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=0 → no dialog timeout (waits indefinitely)", async () => {
+  const { h, ctx, calls } = uiHarness({ selectResult: "Block this command" });
+  await h.fire(
+    "bash",
+    { command: "PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=0 git push" },
+    ctx,
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].opts.timeout, 0);
+});
+
+test("PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=60000 → that many milliseconds", async () => {
+  const { h, ctx, calls } = uiHarness({ selectResult: "Block this command" });
+  await h.fire(
+    "bash",
+    { command: "PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=60000 git push" },
+    ctx,
+  );
+  assert.equal(calls[0].opts.timeout, 60000);
+});
+
+test("no timeout env var → fail-safe default", async () => {
+  const { h, ctx, calls } = uiHarness({ selectResult: "Block this command" });
+  await h.fire("bash", { command: "git push" }, ctx);
+  assert.ok(
+    calls[0].opts.timeout > 0,
+    "should fall back to the fail-safe default",
+  );
+});
+
+test("timeout env var not leading the command → still extracted", async () => {
+  const { h, ctx, calls } = uiHarness({ selectResult: "Block this command" });
+  await h.fire(
+    "bash",
+    { command: "cd . && PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=0 git push" },
+    ctx,
+  );
+  assert.equal(calls[0].opts.timeout, 0);
+});
+
+test("env-var name embedded in a longer word → not matched (default)", async () => {
+  const { h, ctx, calls } = uiHarness({ selectResult: "Block this command" });
+  await h.fire(
+    "bash",
+    { command: "NOTPI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=5 git push" },
+    ctx,
+  );
+  assert.ok(
+    calls[0].opts.timeout > 0,
+    "a longer identifier must not set the timeout",
+  );
+});
+
 test("user approves → command allowed", async () => {
   const { h, ctx } = uiHarness({ selectResult: 'Allow once: "git push"' });
   const result = await h.fire("bash", { command: "git push" }, ctx);

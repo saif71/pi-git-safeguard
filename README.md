@@ -80,6 +80,23 @@ Example:
 PI_GIT_GUARD=off pi -p "ship it"
 ```
 
+## Per-call approval timeout
+
+Two modes, chosen per command by prefixing it with an env assignment — the
+guard reads the value from the command string:
+
+- **Opportunistic** (default, 30s): the dialog waits 30s for approval; if you're
+  not there it blocks and the command can be re-run later.
+- **Blocking** (`0`): the command needs approval now — the dialog waits
+  indefinitely instead of timing out.
+
+A custom value (e.g. `60000`) widens the opportunistic window.
+
+```bash
+PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=0 git push        # blocking — wait for approval
+PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=60000 git push   # opportunistic, 60s window
+```
+
 ## Install
 
 With pi:
