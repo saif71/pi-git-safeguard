@@ -91,6 +91,22 @@ const ALLOW_ONCE_TIMEOUT_MS = 2 * 60 * 1000;
 /** How long the interactive approval dialog stays open before defaulting to block. */
 const DIALOG_TIMEOUT_MS = 30_000;
 
+/** Env var whose `NAME=<ms>` assignment in a command sets that call's dialog timeout. */
+export const APPROVAL_TIMEOUT_ENV = "PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS";
+
+const APPROVAL_TIMEOUT_RE = new RegExp(`\\b${APPROVAL_TIMEOUT_ENV}=(\\d+)`);
+
+/**
+ * Dialog timeout for one gated call, from a `PI_GIT_SAFEGUARD_APPROVAL_TIMEOUT_MS=<ms>`
+ * assignment in the command string: positive = milliseconds, 0 = no timeout,
+ * absent = the default. pi's selector only counts down when timeout > 0.
+ */
+function approvalTimeoutMs(command: string): number {
+  const match = APPROVAL_TIMEOUT_RE.exec(command);
+  if (!match) return DIALOG_TIMEOUT_MS;
+  return Number(match[1]);
+}
+
 /** Dialog option prefixes, matched against the selected choice. */
 const OPT_ONCE = "Allow once";
 const OPT_SESSION = "Allow for this session";
@@ -296,7 +312,7 @@ export default function gitGuardExtension(pi: ExtensionAPI): void {
           `${OPT_FOLDER}: ${blocked.label}`,
           OPT_BLOCK,
         ],
-        { timeout: DIALOG_TIMEOUT_MS },
+        { timeout: approvalTimeoutMs(command) },
       );
 
       if (choice?.startsWith(OPT_ONCE)) {
@@ -338,7 +354,7 @@ export default function gitGuardExtension(pi: ExtensionAPI): void {
         block: true,
         reason:
           choice === undefined
-            ? `${blockedMessage(blocked, mode)} (approval dialog timed out)`
+            ? `${blockedMessage(blocked, mode)} (approval dialog timed out or was cancelled)`
             : blockedMessage(blocked, mode),
       };
     }
