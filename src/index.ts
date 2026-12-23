@@ -49,7 +49,8 @@ export const BLOCKED_COMMANDS: BlockedCommand[] = [
   // history-rewriting commands
   { label: "git revert", pattern: /\bgit\s+revert\b/i },
   { label: "git cherry-pick", pattern: /\bgit\s+cherry-pick\b/i },
-  { label: "git merge", pattern: /\bgit\s+merge\b/i },
+  // negative lookahead keeps read-only merge-base/-tree/-file out
+  { label: "git merge", pattern: /\bgit\s+merge(?![\w-])/i },
   { label: "git am", pattern: /\bgit\s+am\b/i },
   { label: "git apply (patch)", pattern: /\bgit\s+apply\b/i },
   // ref mutation
